@@ -1,0 +1,4 @@
+* text=auto eol=lf
+*.png binary
+*.sh text eol=lf
+download/PaperLines.html linguist-generated=true -diff
