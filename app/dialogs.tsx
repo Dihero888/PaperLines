@@ -4,6 +4,7 @@ import {X,FileDown,Highlighter,WandSparkles,Copy,Check,Pencil,ExternalLink,Star,
 import {type RecordLine,type Entry,blank,uid,types,day,splitTags,link,validDoc} from "../lib/entry";
 import {directPdf,markdown,backup,portableCopy} from "../lib/exports";
 import {readBackup,mergeEntries} from "../lib/library";
+import {addRange,cleanText,editText,findLiteral,markedText,rangesOf} from "../lib/highlights";
 
 export function Dialog({title,children,close,small=false}:{title:string,children:ReactNode,close:()=>void,small?:boolean}){
   const ref=useRef<HTMLDialogElement>(null);
@@ -20,12 +21,22 @@ export function Dialog({title,children,close,small=false}:{title:string,children
     </div>
   </dialog>
 }
-export function Highlight({line,query=""}:{line:RecordLine,query?:string}){
-  const {text,highlight}=line;
-  const key=query&&text.toLowerCase().includes(query.toLowerCase())?query:highlight;
-  if(!key)return <>{text}</>;
-  const pieces=text.split(new RegExp("("+key.replace(/[.*+?^${}()|[\]\\]/g,"\\$&")+")","gi"));
-  return <>{pieces.map((s,i)=>i%2?<mark key={i}>{s}</mark>:s)}</>
+export function Highlight({line,query=""}:{line:Entry,query?:string}){
+  const {text}=line;
+  const saved=rangesOf(line), hits=findLiteral(text,query);
+  if(!saved.length&&!hits.length)return <>{text}</>;
+  // Split only at boundaries, so a search hit can cross a saved highlight.
+  const boundaries=Array.from(new Set([0,...saved.flat(),...hits.flat(),text.length])).sort((a,b)=>a-b);
+  let markIndex=0,hitIndex=0;
+  const parts:ReactNode[]=[];
+  for(let i=1;i<boundaries.length;i++){
+    const start=boundaries[i-1], part=text.slice(start,boundaries[i]);
+    while(saved[markIndex]?.[1]<=start)markIndex++;
+    while(hits[hitIndex]?.[1]<=start)hitIndex++;
+    const marked=saved[markIndex]?.[0]<=start, hit=hits[hitIndex]?.[0]<=start;
+    parts.push(marked||hit?<mark key={start} className={hit?(marked?"match saved":"match"):undefined}>{part}</mark>:part);
+  }
+  return <>{parts}</>;
 }
 
 export function Editor({row,categories,sources,save,close,draftKey,rows,initialCategory=blank.category}:{row?:RecordLine,categories:string[],sources:string[],save:(r:RecordLine)=>Promise<void>,close:()=>void,draftKey:string,rows:RecordLine[],initialCategory?:string}){
@@ -39,6 +50,9 @@ export function Editor({row,categories,sources,save,close,draftKey,rows,initialC
   const [error,setError]=useState("");
   const [busy,setBusy]=useState(false);
   const txt=useRef<HTMLTextAreaElement>(null);
+  const mirror=useRef<HTMLDivElement>(null);
+  const ranges=rangesOf(d);
+  const [markHint,setMarkHint]=useState("");
   useEffect(()=>{txt.current?.focus()},[]);
   useEffect(()=>{
     if(row)return;
@@ -48,17 +62,18 @@ export function Editor({row,categories,sources,save,close,draftKey,rows,initialC
       }else sessionStorage.setItem(draftKey,JSON.stringify({d,tags}));
     }catch{}
   },[d,tags,row,draftKey]);
-  function change(values:Partial<Entry>){set({...d,...values});setError("")}
+  function change(values:Partial<Entry>){set({...d,...values});setError("");setMarkHint("")}
   function mark(){
-    const t=txt.current!,s=t.value.substring(t.selectionStart,t.selectionEnd).trim();
-    if(!s)return setError("先在原句中选中要标记的短语，再点「划重点」");
-    if(s.length>2000)return setError("请选择 2000 字以内的短语");
-    change({highlight:s});
+    const t=txt.current!;
+    const next=addRange(d,t.selectionStart,t.selectionEnd);
+    if(!next)return setMarkHint("先在原句中选中要标记的短语，再点「划重点」");
+    change(next);
+    t.setSelectionRange(t.selectionEnd,t.selectionEnd);
   }
   async function commit(){
     if(busy)return;
     const now=Date.now();
-    const edited={...d,text:d.text.trim(),tags:splitTags(tags),category:d.category.trim()||"其他",source:d.source.trim(),url:d.url.trim(),note:d.note.trim(),page:d.page.trim(),cite:d.cite.trim(),created:row?.created||now,updated:now,highlight:d.text.includes(d.highlight)?d.highlight:""};
+    const edited={...d,...cleanText(d),tags:splitTags(tags),category:d.category.trim()||"其他",source:d.source.trim(),url:d.url.trim(),note:d.note.trim(),page:d.page.trim(),cite:d.cite.trim(),created:row?.created||now,updated:now};
     const doc=Object.fromEntries(Object.keys(blank).map(k=>[k,edited[k as keyof Entry]]));
     if(!edited.text){txt.current?.focus();return setError("请先填写想收藏的原句")}
     if(edited.url&&!link(edited.url))return setError("请填写以 https:// 开头的链接，或 10. 开头的 DOI");
@@ -75,11 +90,27 @@ export function Editor({row,categories,sources,save,close,draftKey,rows,initialC
         {exampleEdit&&<p className="hint">当前内容是虚构示例。请替换原句和出处，保存后将作为新摘录加入个人库。</p>}
         <div>
           <div className="field-top"><label htmlFor="sentence">原句 <b>*</b></label>
-            <button type="button" className="quiet" onClick={()=>change({text:d.text.replace(/([a-zA-Z])-\s*\n\s*([a-zA-Z])/g,"$1$2").replace(/([\u3400-\u9fff])\s*\n\s*(?=[\u3400-\u9fff])/g,"$1").replace(/\s*\n\s*/g," ")})}><WandSparkles/>整理换行</button>
-            <button type="button" className="quiet" onMouseDown={e=>e.preventDefault()} onClick={mark}><Highlighter/>划重点</button>
+            <button type="button" className="quiet" onClick={()=>change(cleanText(d,true))}><WandSparkles/>整理换行</button>
+            <button type="button" className="quiet" title="可多次选中不同短语，逐段标记" onMouseDown={e=>e.preventDefault()} onClick={mark}><Highlighter/>划重点</button>
           </div>
-          <textarea id="sentence" ref={txt} rows={4} maxLength={20000} value={d.text} onChange={e=>change({text:e.target.value})} placeholder="粘贴论文原文，支持中英文…"/>
-          {d.highlight&&d.text.includes(d.highlight)&&<button type="button" className="marked" onClick={()=>change({highlight:""})} title="取消高亮"><mark>{d.highlight}</mark><X/></button>}
+          <div className="sentence-field">
+            <div className="mark-layer" aria-hidden="true" ref={mirror}><Highlight line={d}/>{"\n"}</div>
+            <textarea id="sentence" ref={txt} rows={4} maxLength={20000} value={d.text}
+              onScroll={e=>{if(mirror.current)mirror.current.scrollTop=e.currentTarget.scrollTop}}
+              onChange={e=>change(editText(d,e.target.value,e.target.selectionStart))}
+              placeholder="粘贴论文原文，支持中英文…"/>
+          </div>
+          {markHint&&<p className="hint" role="status">{markHint}</p>}
+          {!!ranges.length&&<div className="marks" role="group" aria-label="已标记的重点">
+            {ranges.map(([start,end],index)=>{
+              const phrase=d.text.slice(start,end);
+              return <button key={start} type="button" className="marked"
+                title={"取消高亮 · "+phrase} aria-label={"取消第 "+(index+1)+" 处高亮 "+phrase}
+                onClick={()=>change(markedText(d.text,ranges.filter((_,i)=>i!==index)))}>
+                <span>{phrase}</span><X/>
+              </button>
+            })}
+          </div>}
           {rows.some(r=>r.id!==row?.id&&r.text===d.text.trim())&&<p className="hint">库中已有相同原句，仍可继续保存。</p>}
         </div>
         <label>论文标题<input value={d.source} list="source-list" maxLength={500} placeholder="输入标题或选择已有论文" onChange={e=>{

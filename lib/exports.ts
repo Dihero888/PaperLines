@@ -1,4 +1,5 @@
 import {day,type RecordLine} from "./entry";
+import {phrasesOf,rangesOf,type HighlightRange} from "./highlights";
 
 export function download(data:Blob|string,type:string,name:string){
   const a=document.createElement("a");
@@ -37,7 +38,8 @@ export function markdown(rows:RecordLine[],notes:boolean,demo:boolean) {
       "## "+(i+1)+". "+escape(r.category)+(r.favorite?" ★":""),
       quote(r.text),
       [r.source&&"- 论文："+escape(r.source),r.cite&&"- 作者与年份："+escape(r.cite),r.page&&"- 位置："+escape(r.page),
-       r.url&&"- DOI / 链接："+escape(r.url),r.highlight&&"- 重点表达："+escape(r.highlight).replaceAll("\n"," "),
+       r.url&&"- DOI / 链接："+escape(r.url),
+       ...phrasesOf(r).map(s=>"- 重点表达："+escape(s).replaceAll("\n"," ")),
        r.tags.length?"- 标签："+r.tags.map(t=>"#"+escape(t)).join("  "):"","- 摘录日期："+day(r.created,"-")].filter(Boolean).join("\n"),
       notes&&r.note?"**批注**\n\n"+quote(r.note):""
     ].filter(Boolean).join("\n\n"))].join("\n\n")+"\n";
@@ -70,21 +72,36 @@ export async function directPdf(rows:RecordLine[],notes:boolean,demo:boolean){
   async function finish(){
     pages.push(await new Promise<Blob>((res,rej)=>canvas.toBlob(b=>b?res(b):rej(Error()),"image/jpeg",0.95)));
   }
-  type Line={value:string;font:string;color:string;height:number};
-  function wrap(t:string,font:string,color:string,height:number){
+  type Line={value:string;font:string;color:string;height:number;marks:HighlightRange[]};
+  function wrap(t:string,font:string,color:string,height:number,ranges:HighlightRange[]=[]){
     const lines:Line[]=[];
     if(!t)return lines;
     c.font=font;
-    for(const line of t.replaceAll("\r","").split("\n")){
+    let lineStart=0,rangeIndex=0;
+    for(const line of t.split("\n")){
+      let start=lineStart;
       let value="";
-      const emit=()=>{lines.push({value,font,color,height});value=""};
+      const emit=()=>{
+        const marks:HighlightRange[]=[];
+        const end=start+value.length;
+        while(ranges[rangeIndex]?.[1]<=start)rangeIndex++;
+        for(let i=rangeIndex;i<ranges.length&&ranges[i][0]<end;i++){
+          const [a,b]=ranges[i];
+          marks.push([Math.max(a,start)-start,Math.min(b,end)-start]);
+        }
+        lines.push({value,font,color,height,marks});
+        start=end;
+        value="";
+      };
       for(const word of line.match(/[a-zA-Z0-9'’_-]+|./gu)||[]){
         if(value&&c.measureText(value+word).width>w-2*margin)emit();
         if(c.measureText(word).width>w-2*margin){
           for(const ch of word){if(c.measureText(value+ch).width>w-2*margin)emit();value+=ch}
         }else if(value||word.trim())value+=word;
+        else start+=word.length;
       }
       emit();
+      lineStart+=line.length+1;
     }
     return lines;
   }
@@ -93,18 +110,25 @@ export async function directPdf(rows:RecordLine[],notes:boolean,demo:boolean){
     const meta=[r.source,r.cite,r.page].filter(Boolean).join("   ·   ");
     const lines=[
       ...wrap((idx+1)+".  "+r.category+(r.favorite?"  ★":"")+"      "+day(r.created),"bold 15px "+sans,"#5847af",29),
-      ...wrap(r.text,"21px "+serif,"#17192e",32),
+      ...wrap(r.text,"21px "+serif,"#17192e",32,rangesOf(r)),
       ...wrap(meta,"15px "+sans,"#505669",24),
       ...wrap(r.url,"14px "+sans,"#505669",21),
       ...wrap(r.tags.map(s=>"#"+s).join("    "),"14px "+sans,"#5946a8",23),
-      ...wrap(r.highlight?"重点表达　"+r.highlight:"","15px "+sans,"#5946a8",24),
+      ...phrasesOf(r).flatMap(s=>wrap("重点表达　"+s,"15px "+sans,"#5946a8",24)),
       ...wrap(notes&&r.note?"批注　"+r.note:"","16px "+sans,"#414456",26)
     ];
     const height=lines.reduce((a,v)=>a+v.height,0);
     if(y>110&&y+Math.min(height,limit-110)>limit){await finish();start()}
     for(const l of lines){
       if(y+l.height>limit){await finish();start()}
-      c.font=l.font;c.fillStyle=l.color;c.fillText(l.value,margin,y+l.height*.72);y+=l.height;
+      c.font=l.font;
+      for(const [a,b] of l.marks){
+        const left=c.measureText(l.value.slice(0,a)).width;
+        const right=c.measureText(l.value.slice(0,b)).width;
+        c.fillStyle="#e6e1ff";
+        c.fillRect(margin+left,y+l.height*.36,right-left,l.height*.47);
+      }
+      c.fillStyle=l.color;c.fillText(l.value,margin,y+l.height*.72);y+=l.height;
     }
     y+=15;if(y+35<limit)rule(y);y+=20;
   }

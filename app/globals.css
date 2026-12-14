@@ -113,6 +113,9 @@ time{font-size:.81rem;color:#8b91a2}
 .sentence{flex:1;display:flex;justify-content:flex-start;align-items:flex-start;margin:13px 0 19px;width:100%}
 .sentence span{font-size:clamp(1.16rem,1.37vw,1.32rem);line-height:1.55;-webkit-line-clamp:4;color:#23273a}
 mark{color:inherit;border-radius:2px;background:linear-gradient(to top,transparent 5%,#e6e1ff 5%,#e6e1ff 66%,transparent 66%)}
+mark.match{background:#ffe7a0}
+mark.match.saved{box-shadow:inset 0 -2px #816de8}
+.review mark{background:#d9d3ff}
 .card-foot{border-top:1px solid #edeef4;gap:14px;padding-top:10px;justify-content:space-between;color:#777e94}
 .source{font-size:.86rem;gap:8px;line-height:1.5;max-width:calc(100% - 43px)}
 .source:hover{color:var(--purple)}
@@ -154,7 +157,22 @@ dialog.small{width:480px}
 .field-top b,[role=alert]{color:#c9424c}
 .field-top button{font-size:.83rem;color:var(--purple);height:27px}
 .field-top svg,.marked svg{width:15px;height:15px}
-.marked{margin-top:6px;font-size:.88rem;max-width:100%;overflow-wrap:anywhere}
+.sentence-field{position:relative;background:white;border-radius:8px}
+.sentence-field .mark-layer,.modal-body .sentence-field textarea{
+  margin:0;white-space:pre-wrap;overflow-wrap:break-word;word-break:normal;overflow:auto;
+  font-family:inherit;letter-spacing:normal;line-height:1.5;padding:10px 12px;
+}
+.sentence-field .mark-layer{
+  position:absolute;inset:0;pointer-events:none;user-select:none;color:transparent;
+  border:1px solid transparent;border-radius:8px;font-size:.94rem;
+}
+.modal-body .sentence-field textarea{position:relative;background:transparent}
+.mark-layer mark{background:#e6e1ff}
+.marks{display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin-top:8px}
+.marked{display:inline-flex;max-width:100%;gap:5px;padding:4px 7px 4px 10px;background:#f0edff;color:#5142af;border-radius:7px;font-size:.86rem;line-height:1.45}
+.marked span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.marked:hover{background:#e3dcff}
+.marked svg{width:14px;height:14px;flex:none}
 .pair{display:grid;gap:15px;grid-template-columns:repeat(2,minmax(0,1fr))}
 .modal-body .check{display:flex;flex-direction:row;align-items:center;gap:8px}
 input[type=checkbox]{width:16px;height:16px;accent-color:var(--purple)}
@@ -199,6 +217,8 @@ blockquote{font:1.38rem/1.6 var(--serif);color:#242740;overflow-wrap:anywhere;wh
   h1{font-size:1.55rem}
 }
 @media(max-width:740px){
+  .sentence-field .mark-layer{font-size:1rem}
+  .marked{min-height:32px}
   .status span,.actions .btn:not(.primary) span,.sort .btn span,.sort .btn svg:last-child,kbd{display:none}
   .sort .btn,.actions .btn:not(.primary){padding:0;width:40px}
   .actions .btn{height:39px}

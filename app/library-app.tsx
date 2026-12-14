@@ -198,7 +198,7 @@ export default function LibraryApp(){
               <div className="eyebrow"><Quote fill="currentColor" strokeWidth={0}/>{daily?"每日回顾":"开始摘录"}
                 {active.length>1&&<button onClick={()=>setReview(x=>x+1)}><RefreshCw/>换一句</button>}
               </div>
-              {daily?<><button className="review" onClick={()=>dialog("detail",daily.id)}>{daily.text}</button>
+              {daily?<><button className="review" onClick={()=>dialog("detail",daily.id)}><Highlight line={daily}/></button>
                 <div className="hero-source crop">—　{daily.source||daily.cite||daily.category}</div></>:<>
                 <h2>留下值得回读的句子</h2><p>添加论文原句和出处，下次打开时在这里回顾。</p>
               </>}

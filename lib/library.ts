@@ -1,4 +1,5 @@
 import {type Entry,type Item, type RecordLine,uid,validDoc,isId} from "./entry";
+import {rangesOf} from "./highlights";
 export type Status = "loading"|"synced"|"pending"|"offline"|"portable"|"blocked"|"auth"|"memory";
 export type Seed = {version:1, entries:RecordLine[], snapshot?:string};
 export function readBackup(data:unknown):RecordLine[]{
@@ -12,8 +13,10 @@ export function readBackup(data:unknown):RecordLine[]{
   return seed.entries;
 }
 export function mergeEntries(current:RecordLine[], incoming:RecordLine[]){
-  const signature=({text,category,tags,note,url,source,cite,page,highlight,favorite,deleted}:RecordLine)=>
-    JSON.stringify([text,source,category,tags,note,url,cite,page,highlight,favorite,!!deleted]);
+  const signature=(row:RecordLine)=>{
+    const {text,category,tags,note,url,source,cite,page,favorite,deleted}=row;
+    return JSON.stringify([text,source,category,tags,note,url,cite,page,rangesOf(row),favorite,!!deleted]);
+  };
   const seen=new Set(current.map(signature));
   return incoming.flatMap(row=>{
     if(seen.has(signature(row)))return [];
