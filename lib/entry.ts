@@ -1,6 +1,6 @@
 import {validRanges,type HighlightRange} from "./highlights";
 
-export const types = ["摘要","研究背景","相关工作","方法描述","实验结果","讨论分析","总结展望","其他"] as const;
+export const types = ["摘要","引言","研究背景","相关工作","方法描述","实验结果","讨论分析","总结展望","其他"] as const;
 export type Entry = {
   text: string; source: string; cite: string; page: string; url: string; note: string;
   category: string; tags: string[]; highlight: string; highlights?: HighlightRange[];

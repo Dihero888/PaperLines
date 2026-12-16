@@ -23,7 +23,7 @@ const statusMap:Record<Status,[typeof CloudCheck,string,string]>={
 type Modal="detail"|"edit"|"export"|"data"|"purge"|"hide"|null;
 const names:Record<string,string>={all:"全部摘录",star:"我的收藏",papers:"论文索引",trash:"回收站"};
 const palette: Record<typeof types[number], string> = {
-  摘要:"#089bb9", 研究背景:"#7362e8", 相关工作:"#4694e6", 方法描述:"#14a587",
+  摘要:"#089bb9", 引言:"#db6356", 研究背景:"#7362e8", 相关工作:"#4694e6", 方法描述:"#14a587",
   实验结果:"#ed9143", 讨论分析:"#d068a1", 总结展望:"#829346", 其他:"#8b91a3"
 };
 function tint(category:string){
@@ -31,6 +31,7 @@ function tint(category:string){
   return {"--tone":tone} as React.CSSProperties;
 }
 const sorts=["最新添加","最早添加","最近修改","论文标题"];
+const categoryLabel=(category:string)=>category==="引言"?"引言（Introduction）":category;
 const sorted=(rows:RecordLine[],sort=0)=>[...rows].sort((a,b)=>
   sort===1?a.created-b.created:sort===2?b.updated-a.updated:sort===3?a.source.localeCompare(b.source,"zh"):b.created-a.created);
 const unique=(a:string[])=>Array.from(new Set(a.filter(Boolean)));
@@ -101,7 +102,7 @@ export default function LibraryApp(){
   const main=section==="trash"?trash:section==="star"?favorite:active;
   const matches=sorted(main.filter(r=>{
     if(section==="category"&&r.category!==filter||section==="tag"&&!r.tags.includes(filter)||section==="source"&&r.source!==filter)return false;
-    return !q||[r.text,r.note,r.category,r.source,r.cite,r.url,r.page,...r.tags].join(" ").toLowerCase().includes(q)
+    return !q||[r.text,r.note,categoryLabel(r.category),r.source,r.cite,r.url,r.page,...r.tags].join(" ").toLowerCase().includes(q)
   }),sort);
   const papers=unique(matches.map(x=>x.source));
   const title=names[section]||(section==="tag"?"# "+filter:filter);
@@ -165,7 +166,7 @@ export default function LibraryApp(){
           <nav>{nav("all",LibraryBig,active.length)}{nav("star",Star,favorite.length)}{nav("papers",BookOpen,sources.length)}</nav>
           <section className="side-group">
             <h3>写作分类</h3>
-            {categories.map(c=><button key={c} className={"nav category"+(section==="category"&&c===filter?" active":"")} onClick={()=>go("category",c)} style={tint(c)}>
+            {categories.map(c=><button key={c} title={categoryLabel(c)} className={"nav category"+(section==="category"&&c===filter?" active":"")} onClick={()=>go("category",c)} style={tint(c)}>
               <i/><span className="crop">{c}</span><span>{active.filter(r=>r.category===c).length}</span></button>)}
           </section>
           {!!tags.length&&<section className="side-group tag-group">
